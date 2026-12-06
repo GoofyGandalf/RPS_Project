@@ -21,27 +21,6 @@ public class PlayerHandler : MonoBehaviour
         healthBar_Enemy.SetHealth(Enemy_Health);
     }
 
-    // Allows quick manual health testing during development.
-    void Update()
-    {
-        if(Input.GetKeyDown("d")) {
-            SetHealth(-20f);
-        }
-
-        if(Input.GetKeyDown("h")) {
-            SetHealth(20f);
-        }
-
-        if(Input.GetKeyDown("f")) {
-            SetEnemyHealth(-20f);
-        }
-
-        if(Input.GetKeyDown("g")) {
-            SetEnemyHealth(20f);
-        }
-
-    }
-
     public void SetHealth(float healthChange) {
         Health += healthChange;
         Health = Mathf.Clamp(Health, 0, MaxHealth);

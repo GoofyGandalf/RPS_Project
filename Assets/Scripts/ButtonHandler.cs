@@ -5,6 +5,13 @@ public class ButtonHandler : MonoBehaviour
 {
     private static readonly int[] HighChoiceUnlockEnemyIndexes = { 2, 4, 3 };
 
+    public static int GetHighChoiceUnlockEnemyIndex(int buttonIndex)
+    {
+        return buttonIndex < HighChoiceUnlockEnemyIndexes.Length
+            ? HighChoiceUnlockEnemyIndexes[buttonIndex]
+            : int.MaxValue;
+    }
+
     [SerializeField]
     private RoundManager roundManager;
 
@@ -22,54 +29,43 @@ public class ButtonHandler : MonoBehaviour
 
     public void OnPlayerChoice(int playerChoice)
     {
-        if (roundManager == null)
-        {
-            Debug.LogError("Assign a RoundManager to ButtonHandler in the Inspector.");
-            return;
-        }
-
         roundManager.OnPlayerChoice(playerChoice);
     }
 
     public void SetRegularButtonsInteractable(bool interactable)
     {
-        if (regularButtons == null)
-            return;
-
         foreach (Button currentButton in regularButtons)
         {
-            if (currentButton != null && currentButton != specialButton)
+            if (currentButton != specialButton)
                 currentButton.interactable = interactable;
         }
     }
 
     public void SetSpecialButtonInteractable(bool interactable)
     {
-        if (specialButton == null)
-            return;
-
         specialButton.interactable = interactable;
+    }
+
+    public void SetSpecialButtonVisible(bool visible)
+    {
+        specialButton.gameObject.SetActive(visible);
     }
 
     public void SetHighChoiceButtonsInteractable(bool interactable, int enemyIndex)
     {
-        if (highChoiceButtons == null)
-            return;
-
         highChoiceButtonsAllowed = interactable;
         currentEnemyIndex = enemyIndex;
 
         for (int index = 0; index < highChoiceButtons.Length; index++)
         {
             Button currentButton = highChoiceButtons[index];
-            if (currentButton == null || currentButton == specialButton)
+            if (currentButton == specialButton)
                 continue;
 
-            int unlockIndex = index < HighChoiceUnlockEnemyIndexes.Length
-                ? HighChoiceUnlockEnemyIndexes[index]
-                : int.MaxValue;
-
-            currentButton.interactable = highChoiceButtonsAllowed && currentEnemyIndex >= unlockIndex;
+            int unlockIndex = GetHighChoiceUnlockEnemyIndex(index);
+            bool isUnlocked = currentEnemyIndex >= unlockIndex;
+            currentButton.gameObject.SetActive(isUnlocked);
+            currentButton.interactable = highChoiceButtonsAllowed && isUnlocked;
         }
     }
 }

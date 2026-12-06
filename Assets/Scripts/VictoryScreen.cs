@@ -48,7 +48,7 @@ public class VictoryScreen : MonoBehaviour
 
     public void ShowFinalVictory()
     {
-        victoryText.text = "You defeated all challengers!";
+        victoryText.text = "You defeated" + "\n" + "all challengers!";
         victoryPanel.SetActive(true);
     }
 }

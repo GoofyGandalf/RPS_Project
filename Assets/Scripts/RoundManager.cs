@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class RoundManager : MonoBehaviour
 {
@@ -9,6 +10,7 @@ public class RoundManager : MonoBehaviour
     private const float TimeAfterChoiceDisplayClears = 0.855f;
     private const float PlayerDefeatTransitionDelay = 1f;
     private const float EnemyDefeatTransitionDelay = 1f;
+    private const float FinalVictoryDisplayDuration = 3f;
 
     [SerializeField]
     private PlayerHandler Players;
@@ -28,8 +30,18 @@ public class RoundManager : MonoBehaviour
     [SerializeField]
     private VictoryScreen victoryScreen;
 
+    [SerializeField]
+    private TutorialTooltipManager tutorialTooltipManager;
+
+    [SerializeField]
+    private AudioClip successfulSpecialTimingSound;
+
+    [SerializeField]
+    private AudioClip missedSpecialTimingSound;
+
     private RoundInputBuffer roundInputBuffer;
     private readonly SpecialTimingTracker specialTimingTracker = new SpecialTimingTracker();
+    private AudioSource specialTimingAudioSource;
 
     private bool isPlayingResults;
     private bool hasWonRun;
@@ -38,11 +50,22 @@ public class RoundManager : MonoBehaviour
 
     private void Awake()
     {
+        specialTimingAudioSource = gameObject.AddComponent<AudioSource>();
+        specialTimingAudioSource.playOnAwake = false;
+        specialTimingAudioSource.spatialBlend = 0f;
+
         roundInputBuffer = new RoundInputBuffer(enemyProgressionManager.CurrentEnemy);
 
         SetHighChoiceButtonsInteractable(true);
+        buttonHandler.SetSpecialButtonVisible(false);
         buttonHandler.SetSpecialButtonInteractable(false);
         choiceDisplayUI.Clear();
+    }
+
+    private void Start()
+    {
+        if (enemyProgressionManager.CurrentEnemyIndex == 0)
+            tutorialTooltipManager.NotifyBeforeFirstTurnAgainstFirstEnemy();
     }
 
     // Validates a player choice and queues it into the current batch.
@@ -78,13 +101,23 @@ public class RoundManager : MonoBehaviour
 
     public void OnSpecialButtonClick()
     {
-        specialTimingTracker.HandleSpecialButtonClick(isPlayingResults, countdownUI);
+        bool isFirstAttempt = isPlayingResults && !specialTimingTracker.HasAttemptedSpecialMove;
+        bool wasOnTime = specialTimingTracker.HandleSpecialButtonClick(isPlayingResults, countdownUI);
+
+        if (isFirstAttempt)
+            specialTimingAudioSource.PlayOneShot(wasOnTime
+                ? successfulSpecialTimingSound
+                : missedSpecialTimingSound);
+
         buttonHandler.SetSpecialButtonInteractable(false);
     }
 
     // Plays out the queued batch one countdown at a time and applies the resulting health changes.
     private IEnumerator ReadResultsAndSetHealth(RoundBatch batch)
     {
+        bool isFirstTurnAgainstFirstEnemy =
+            enemyProgressionManager.CurrentEnemyIndex == 0;
+
         isPlayingResults = true;
         specialTimingTracker.StartExecution();
 
@@ -95,6 +128,8 @@ public class RoundManager : MonoBehaviour
 
         int specialCountdownIndex = enemyProgressionManager.CurrentEnemy
             .GenerateSpecialCountdownIndex();
+        bool specialCountdownWasPlayed = false;
+        List<int> executedEnemyChoices = new List<int>(batch.EnemyChoices.Count);
 
         for (int index = 0; index < batch.PlayerChoices.Count; index++)
         {
@@ -108,10 +143,16 @@ public class RoundManager : MonoBehaviour
             yield return new WaitForSecondsRealtime(TimeAfterChoiceDisplayClears);
 
             bool isSpecialCountdown = index == specialCountdownIndex;
+            if (isSpecialCountdown)
+                buttonHandler.SetSpecialButtonVisible(true);
+
             buttonHandler.SetSpecialButtonInteractable(true);
             yield return StartCoroutine(countdownUI.PlayCountdown(isSpecialCountdown));
 
             buttonHandler.SetSpecialButtonInteractable(false);
+
+            if (isSpecialCountdown)
+                specialCountdownWasPlayed = true;
 
             choiceDisplayUI.DisplayChoices(
                 batch.PlayerChoices[index],
@@ -125,7 +166,11 @@ public class RoundManager : MonoBehaviour
             bool specialMoveSucceeded = isSpecialCountdown && specialTimingTracker.SpecialMoveRequested;
 
             if (isSpecialCountdown && !specialMoveSucceeded)
+            {
                 resultToExecute = RoundResultEvaluator.GetMissedSpecialResult(batch.EnemyChoices[index]);
+                if (!specialTimingTracker.HasAttemptedSpecialMove)
+                    specialTimingAudioSource.PlayOneShot(missedSpecialTimingSound);
+            }
 
             if (specialMoveSucceeded)
             {
@@ -134,6 +179,7 @@ public class RoundManager : MonoBehaviour
             }
 
             RoundResultEvaluator.ApplyResult(Players, resultToExecute);
+            executedEnemyChoices.Add(batch.EnemyChoices[index]);
 
             if (Players.Health <= 0f || Players.Enemy_Health <= 0f)
             {
@@ -163,6 +209,14 @@ public class RoundManager : MonoBehaviour
         buttonHandler.SetRegularButtonsInteractable(!hasWonRun);
         SetHighChoiceButtonsInteractable(!hasWonRun);
 
+        if (specialCountdownWasPlayed)
+            tutorialTooltipManager.NotifyFirstSpecialCountdown();
+
+        tutorialTooltipManager.NotifyHighChoicesUsed(executedEnemyChoices);
+
+        if (isFirstTurnAgainstFirstEnemy)
+            tutorialTooltipManager.NotifyFirstTurnAgainstFirstEnemyCompleted();
+
     }
 
     private void SetHighChoiceButtonsInteractable(bool interactable)
@@ -177,6 +231,7 @@ public class RoundManager : MonoBehaviour
         if (Players.Enemy_Health > 0f)
             yield break;
 
+        int previousEnemyIndex = enemyProgressionManager.CurrentEnemyIndex;
         yield return new WaitForSecondsRealtime(EnemyDefeatTransitionDelay);
         yield return StartCoroutine(victoryScreen.ShowVictory());
 
@@ -184,12 +239,20 @@ public class RoundManager : MonoBehaviour
         {
             hasWonRun = true;
             victoryScreen.ShowFinalVictory();
+            yield return new WaitForSecondsRealtime(FinalVictoryDisplayDuration);
+            EnemyProgressionManager.ResetSavedProgress();
+            SceneManager.LoadScene("MainMenu");
             yield break;
         }
 
         yield return StartCoroutine(
             victoryScreen.ShowNextChallenger(enemyProgressionManager.CurrentEnemy.Data));
 
+        tutorialTooltipManager.ShowNewlyUnlockedHighChoices(
+            previousEnemyIndex,
+            enemyProgressionManager.CurrentEnemyIndex);
+
+        choiceDisplayUI.ClearTimeline();
         Players.SetEnemyHealth(100f);
         Players.SetHealth(100f);
     }

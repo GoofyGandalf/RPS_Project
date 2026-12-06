@@ -59,6 +59,27 @@ public class ChoiceDisplayUI : MonoBehaviour
         enemyChoiceText.color = Color.white;
     }
 
+    public void ClearTimeline()
+    {
+        TMP_Text[] lingeringChoices =
+        {
+            playerLingeringChoiceText_1,
+            playerLingeringChoiceText_2,
+            playerLingeringChoiceText_3,
+            playerLingeringChoiceText_4,
+            enemyLingeringChoiceText_1,
+            enemyLingeringChoiceText_2,
+            enemyLingeringChoiceText_3,
+            enemyLingeringChoiceText_4
+        };
+
+        foreach (TMP_Text lingeringChoice in lingeringChoices)
+        {
+            lingeringChoice.text = string.Empty;
+            lingeringChoice.color = Color.white;
+        }
+    }
+
     public static string GetChoiceName(int choice)
     {
         switch (choice)

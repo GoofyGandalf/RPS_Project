@@ -4,6 +4,7 @@ public class SpecialTimingTracker
     private bool specialMoveUsedThisCountdown;
 
     public bool SpecialMoveRequested => specialMoveRequested;
+    public bool HasAttemptedSpecialMove => specialMoveUsedThisCountdown;
 
     public void StartExecution()
     {
@@ -19,7 +20,7 @@ public class SpecialTimingTracker
 
         specialMoveUsedThisCountdown = true;
 
-        if (countdownUI == null || !countdownUI.IsSpecialTimingOpen)
+        if (!countdownUI.IsSpecialTimingOpen)
             return false;
 
         specialMoveRequested = true;
